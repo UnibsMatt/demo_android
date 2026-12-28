@@ -1,0 +1,24 @@
+# App-specific rules (node_modules, .expo, native folders) are in app/.gitignore
+
+# Build output
+*.apk
+*.aab
+
+# Signing keys
+*.jks
+*.keystore
+
+# Secrets and local env files
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+*.apk
