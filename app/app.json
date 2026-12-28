@@ -9,7 +9,16 @@
     "plugins": [
       "expo-location",
       "expo-notifications",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 240,
+          "backgroundColor": "#0F1312"
+        }
+      ],
+      "expo-secure-store"
     ],
     "android": {
       "package": "com.example.androidpoc",

@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
 
 export const defaults = {
@@ -9,7 +11,17 @@ export const defaults = {
   haptics: true,
   simulateLocation: true,
   background: true,
+  view: 'sensors',
+  brokerHost: '',
+  brokerPort: 1883,
+  brokerTopic: 'iss/#',
+  brokerUsername: '',
+  brokerPassword: '',
 };
+
+// The password goes into Android's encrypted storage, never into the database.
+const SECRET = 'brokerPassword';
+const secure = Platform.OS !== 'web';
 
 let opening;
 
@@ -30,10 +42,16 @@ export async function loadSettings() {
   const saved = Object.fromEntries(
     rows.filter((r) => r.key in defaults).map((r) => [r.key, JSON.parse(r.value)])
   );
-  return { ...defaults, ...saved };
+  // An unreadable password must not cost the user the other settings.
+  const password = secure ? await SecureStore.getItemAsync(SECRET).catch(() => null) : null;
+  return { ...defaults, ...saved, [SECRET]: password ?? '' };
 }
 
 export async function saveSetting(key, value) {
+  if (key === SECRET) {
+    if (!secure) return;
+    return value ? SecureStore.setItemAsync(SECRET, value) : SecureStore.deleteItemAsync(SECRET);
+  }
   const db = await open();
   await db.runAsync(
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
@@ -44,4 +62,5 @@ export async function saveSetting(key, value) {
 export async function clearSettings() {
   const db = await open();
   await db.runAsync('DELETE FROM settings');
+  if (secure) await SecureStore.deleteItemAsync(SECRET);
 }

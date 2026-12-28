@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.mqtt'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.mqtt"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    consumerProguardFiles("proguard-rules.pro")
+  }
+}
+
+dependencies {
+  implementation "org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5"
+}

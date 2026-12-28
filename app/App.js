@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 import vibrator from './modules/vibrator';
 import ActionRow from './src/ActionRow';
 import Chart, { Sparkline } from './src/Chart';
+import Sensors from './src/Sensors';
 import SettingsSheet from './src/SettingsSheet';
 import { metrics, speeds, useSimulatedPosition, useSimulator } from './src/simulator';
 import { accents, colors } from './src/theme';
@@ -79,6 +80,7 @@ function Dashboard({ settings, storage, update, reset }) {
   const color = accents[settings.accent];
   const interval = speeds[settings.speed];
   const metric = metrics[settings.metric];
+  const phone = settings.view === 'phone';
 
   const { series, tick, spike } = useSimulator({ live: settings.live, interval, background: settings.background });
   const simulatedPosition = useSimulatedPosition();
@@ -129,21 +131,39 @@ function Dashboard({ settings, storage, update, reset }) {
 
   return (
     <>
-      <ScrollView contentContainerStyle={[styles.page, wide && styles.pageWide]}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, wide && styles.pageWide]}>
         <Rise motion={motion} style={styles.header}>
           <View>
             <Text style={styles.title} role="heading">Android POC</Text>
-            <View style={styles.live}>
+            {phone && <View style={styles.live}>
               <LiveDot on={settings.live} motion={motion} color={color} />
               <Text style={styles.muted}>{`${metric.real ? 'Real' : 'Simulated'} data, ${settings.live ? 'live' : 'paused'}`}</Text>
-            </View>
+            </View>}
           </View>
           <Press motion={motion} aria-label="Settings" style={styles.round} onPress={() => { tap(); setSheet(true); }}>
             <Icon name="sliders" />
           </Press>
         </Rise>
 
-        <View style={[styles.columns, wide && styles.columnsWide]}>
+        <View style={styles.tabs}>
+          {[['sensors', 'Sensors'], ['phone', 'Phone']].map(([key, label]) => (
+            <Press
+              key={key}
+              motion={motion}
+              role="tab"
+              aria-selected={settings.view === key}
+              outerStyle={styles.grow}
+              style={[styles.tab, settings.view === key && { backgroundColor: color }]}
+              onPress={() => { tap(); update('view', key); }}
+            >
+              <Text style={[styles.buttonText, settings.view === key && { color: colors.bg }]}>{label}</Text>
+            </Press>
+          ))}
+        </View>
+
+        {!phone && <Sensors {...{ settings, update, color, motion }} />}
+
+        {phone && <View style={[styles.columns, wide && styles.columnsWide]}>
           <Rise motion={motion} delay={90} style={wide && styles.main}>
             <Text style={styles.muted}>{metric.label}</Text>
             <Chart key={settings.metric} data={series[settings.metric]} tick={tick} metric={metric} interval={interval} motion={motion} color={color} />
@@ -199,7 +219,7 @@ function Dashboard({ settings, storage, update, reset }) {
               />
             </Rise>
           </View>
-        </View>
+        </View>}
       </ScrollView>
       <SettingsSheet open={sheet} onClose={() => setSheet(false)} {...{ settings, storage, update, reset, motion }} />
     </>
@@ -223,6 +243,8 @@ const styles = StyleSheet.create({
   live: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 4 },
   muted: { color: colors.muted, fontSize: 14 },
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', padding: 4, borderRadius: 18, backgroundColor: colors.surface },
+  tab: { height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   columns: { gap: 28 },
   columnsWide: { flexDirection: 'row', gap: 64 },
   main: { flex: 3 },
