@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, ScrollView, StatusBar as NativeStatusBar, 
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
+import vibrator from './modules/vibrator';
 import ActionRow from './src/ActionRow';
 import Chart, { Sparkline } from './src/Chart';
 import SettingsSheet from './src/SettingsSheet';
@@ -104,7 +105,8 @@ function Dashboard({ settings, storage, update, reset }) {
 
   const vibrate = run('vibrate', async () => {
     if (web && !navigator.vibrate) throw new Error('This browser cannot vibrate');
-    Vibration.vibrate(500);
+    if (!vibrator) Vibration.vibrate(500);
+    else if (!vibrator.vibrate(500)) throw new Error('This device has no vibrator');
     report('vibrate', 'Vibration sent');
   });
 
