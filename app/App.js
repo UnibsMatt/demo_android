@@ -227,13 +227,14 @@ function Dashboard({ settings, storage, update, reset }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  // The padding keeps scrolled content from running under the status bar.
+  root: { flex: 1, backgroundColor: colors.bg, paddingTop: NativeStatusBar.currentHeight ?? 0 },
   page: {
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
     paddingHorizontal: 20,
-    paddingTop: (NativeStatusBar.currentHeight ?? 0) + 20,
+    paddingTop: 20,
     paddingBottom: 56,
     gap: 28,
   },

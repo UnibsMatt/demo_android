@@ -19,6 +19,9 @@ export function stats({ g }) {
   return { mean, peak, rms: g.length ? Math.sqrt(squares / g.length) : 0 };
 }
 
+// Three decimals, without a "-0.000".
+const fmt = (v) => v.toFixed(3).replace(/^-(0\.000)$/, '$1');
+
 // Round up to 1, 2 or 5 times a power of ten.
 export function niceSpan(v) {
   if (!(v > 0)) return 0.01;
@@ -54,13 +57,13 @@ export default memo(function Waveform({ axis, stat, span, color }) {
   return (
     <View
       accessible
-      aria-label={`${axis.name} axis, RMS ${stat.rms.toFixed(3)} g, peak ${stat.peak.toFixed(3)} g, average ${stat.mean.toFixed(3)} g`}
+      aria-label={`${axis.name} axis, RMS ${fmt(stat.rms)} g, peak ${fmt(stat.peak)} g, average ${fmt(stat.mean)} g`}
     >
       <View style={styles.head}>
         <Text style={styles.name}>{axis.name}</Text>
-        <Text style={styles.stat}>RMS <Text style={styles.number}>{stat.rms.toFixed(3)}</Text></Text>
-        <Text style={styles.stat}>Peak <Text style={styles.number}>{stat.peak.toFixed(3)}</Text></Text>
-        <Text style={styles.stat}>Avg <Text style={styles.number}>{stat.mean.toFixed(3)}</Text> g</Text>
+        <Text style={styles.stat}>RMS <Text style={styles.number}>{fmt(stat.rms)}</Text></Text>
+        <Text style={styles.stat}>Peak <Text style={styles.number}>{fmt(stat.peak)}</Text></Text>
+        <Text style={styles.stat}>Avg <Text style={styles.number}>{fmt(stat.mean)}</Text> g</Text>
       </View>
       <View style={styles.plot} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 && (

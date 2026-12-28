@@ -41,7 +41,11 @@ class MqttModule : Module() {
     // Connects and keeps retrying until disconnect() or another connect().
     Function("connect") { broker: Broker ->
       val id = ++session
-      handler.post { close(); open(id, broker) }
+      handler.post {
+        close()
+        status(id, "connecting", null)
+        open(id, broker)
+      }
       Unit
     }
 
@@ -59,7 +63,6 @@ class MqttModule : Module() {
 
   private fun open(id: Int, broker: Broker) {
     if (id != session) return
-    status(id, "connecting", null)
 
     fun retry(error: Throwable?) {
       handler.post {
