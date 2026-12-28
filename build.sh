@@ -42,8 +42,10 @@ docker run --rm --name android-poc-build --cpus "$CPUS" --memory "${MEM:-6g}" \
     NATIVE_FILES="package.json package-lock.json app.json app.config.js app.config.ts assets plugins"
     if [ ! -d android ] || changed native $NATIVE_FILES; then
       rm -f .stamp-native
+      # Hash first: prebuild itself edits package.json.
+      native_hash=$(hash $NATIVE_FILES)
       npx expo prebuild --platform android --no-install
-      stamp native $NATIVE_FILES
+      echo "$native_hash" > .stamp-native
     else echo "android project: cached"; fi
 
     cd android
