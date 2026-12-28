@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Platform, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, useWindowDimensions, Vibration, View } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, Vibration, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import vibrator from './modules/vibrator';
@@ -66,10 +67,12 @@ export default function App() {
   const store = useSettings();
   // Wait for the saved settings so the app does not flash the defaults first.
   return (
-    <View style={styles.root}>
+    <SafeAreaProvider style={styles.root}>
       <StatusBar style="light" />
-      {store.storage !== 'loading' && <Dashboard {...store} />}
-    </View>
+      <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+        {store.storage !== 'loading' && <Dashboard {...store} />}
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
@@ -227,8 +230,8 @@ function Dashboard({ settings, storage, update, reset }) {
 }
 
 const styles = StyleSheet.create({
-  // The padding keeps scrolled content from running under the status bar.
-  root: { flex: 1, backgroundColor: colors.bg, paddingTop: NativeStatusBar.currentHeight ?? 0 },
+  root: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1, overflow: 'hidden' },
   page: {
     width: '100%',
     maxWidth: 520,
