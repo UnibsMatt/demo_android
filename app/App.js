@@ -79,8 +79,14 @@ function Dashboard({ settings, storage, update, reset }) {
   const interval = speeds[settings.speed];
   const metric = metrics[settings.metric];
 
-  const { series, tick, spike } = useSimulator({ live: settings.live, interval });
+  const { series, tick, spike } = useSimulator({ live: settings.live, interval, background: settings.background });
   const simulatedPosition = useSimulatedPosition();
+
+  // The background monitor also runs without this permission, but its notification stays hidden.
+  useEffect(() => {
+    if (!web && settings.background) Notifications.requestPermissionsAsync().catch(() => {});
+  }, [settings.background]);
+
   const [sheet, setSheet] = useState(false);
   const [results, setResults] = useState({});
 
@@ -127,7 +133,7 @@ function Dashboard({ settings, storage, update, reset }) {
             <Text style={styles.title} role="heading">Android POC</Text>
             <View style={styles.live}>
               <LiveDot on={settings.live} motion={motion} color={color} />
-              <Text style={styles.muted}>{settings.live ? 'Simulated data, live' : 'Simulated data, paused'}</Text>
+              <Text style={styles.muted}>{`${metric.real ? 'Real' : 'Simulated'} data, ${settings.live ? 'live' : 'paused'}`}</Text>
             </View>
           </View>
           <Press motion={motion} aria-label="Settings" style={styles.round} onPress={() => { tap(); setSheet(true); }}>
@@ -144,10 +150,12 @@ function Dashboard({ settings, storage, update, reset }) {
                 <Icon name={settings.live ? 'pause' : 'play'} color={colors.bg} size={18} />
                 <Text style={[styles.buttonText, { color: colors.bg }]}>{settings.live ? 'Pause' : 'Resume'}</Text>
               </Press>
-              <Press motion={motion} outerStyle={styles.grow} style={styles.button} onPress={() => { tap(); spike(settings.metric); }}>
-                <Icon name="bolt" color={color} size={18} />
-                <Text style={styles.buttonText}>Add spike</Text>
-              </Press>
+              {!metric.real && (
+                <Press motion={motion} outerStyle={styles.grow} style={styles.button} onPress={() => { tap(); spike(settings.metric); }}>
+                  <Icon name="bolt" color={color} size={18} />
+                  <Text style={styles.buttonText}>Add spike</Text>
+                </Press>
+              )}
             </View>
           </Rise>
 

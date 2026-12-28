@@ -97,6 +97,9 @@ export default function SettingsSheet({ open, onClose, settings, update, reset, 
             <Row title="Simulated location" note="Turn off to use the real GPS">
               {toggle('simulateLocation', 'Simulated location')}
             </Row>
+            <Row title="Run in background" note="Keeps reading the CPU, with a notification (Android only)">
+              {toggle('background', 'Run in background')}
+            </Row>
             <Row title="Animations">{toggle('motion', 'Animations')}</Row>
             <Row title="Vibrate on tap">{toggle('haptics', 'Vibrate on tap')}</Row>
             <Text style={[styles.storage, storage === 'unavailable' && { color: colors.danger }]}>{storageText[storage]}</Text>

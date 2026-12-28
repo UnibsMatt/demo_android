@@ -8,6 +8,7 @@ export const defaults = {
   motion: true,
   haptics: true,
   simulateLocation: true,
+  background: true,
 };
 
 let opening;
