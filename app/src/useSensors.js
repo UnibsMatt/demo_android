@@ -1,14 +1,41 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import mqtt from '../modules/mqtt';
+import { createHistory, purge, record } from './history';
 import { decodeFrame } from './iss';
 
 export const supported = !!mqtt;
 
-// Sensor data must not be kept for more than 4 hours. Only the latest frame of each sensor
-// is held, in memory only, and leaving the app clears it.
-const MAX_AGE = 4 * 60 * 60 * 1000;
-const REFRESH = 250;
+// Everything lives in this memory and is never written to storage: the header of the latest
+// frame of each sensor, and its peaks of the last 4 hours at most.
+const memory = new Map(); // mac -> { frame, history }
+const listeners = new Set();
+const empty = { status: { state: 'connecting' }, sensors: [], badFrames: 0, now: Date.now() };
+let snapshot = empty;
+
+const publish = (change) => {
+  snapshot = {
+    ...snapshot,
+    ...change,
+    now: Date.now(),
+    sensors: [...memory.values()].sort((a, b) => a.frame.mac.localeCompare(b.frame.mac)),
+  };
+  listeners.forEach((l) => l());
+};
+
+const purgeAll = () => {
+  for (const [mac, { history }] of memory) {
+    purge(history, Date.now());
+    if (!history.t.length) memory.delete(mac);
+  }
+};
+
+const subscribe = (l) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+export const useSensors = () => useSyncExternalStore(subscribe, () => snapshot);
 
 const toBytes = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
@@ -19,70 +46,66 @@ async function allowLocalNetwork() {
   }
 }
 
-export function useSensors({ host, port, topic, username, password }) {
-  const [status, setStatus] = useState({ state: 'connecting' });
-  const [sensors, setSensors] = useState([]);
-  const [badFrames, setBadFrames] = useState(0);
-  const latest = useRef(new Map());
+// Reads from the broker while mounted. Off screen it only goes on if `background` is set;
+// otherwise it disconnects and forgets the data, because it could not remove it in time.
+export function useSensorFeed({ host, port, topic, username, password, background }) {
+  const keep = useRef(background);
+  keep.current = background;
 
   useEffect(() => {
     if (!mqtt || !host) return;
-    let changed = false;
-    let bad = 0;
-    let open = true;
+    let mounted = true;
+    let connected = false;
+    let badFrames = 0;
 
-    const clear = () => {
-      latest.current.clear();
-      setSensors([]);
+    const connect = () => {
+      connected = true;
+      mqtt.connect({ host, port, topic, username, password });
     };
-    const connect = () => mqtt.connect({ host, port, topic, username, password });
+    const forget = () => {
+      connected = false;
+      mqtt.disconnect();
+      memory.clear();
+      snapshot = empty;
+      publish();
+    };
 
     const subs = [
-      mqtt.addListener('onStatus', setStatus),
+      mqtt.addListener('onStatus', (status) => publish({ status })),
+      // Timers stop in the background, so the native side also calls for the clean-up.
+      mqtt.addListener('onTick', purgeAll),
       mqtt.addListener('onMessage', (m) => {
         if (m.topic.endsWith('/json')) return; // iss-sim's optional JSON copy
         try {
           const frame = decodeFrame(toBytes(m.payload));
-          latest.current.set(frame.mac, { ...frame, receivedAt: Date.now() });
+          const history = memory.get(frame.mac)?.history ?? createHistory();
+          record(history, Date.now(), frame.peaks);
+          memory.set(frame.mac, { frame, history });
         } catch {
-          bad++;
+          badFrames++;
         }
-        changed = true;
       }),
       AppState.addEventListener('change', (s) => {
-        if (s === 'background') {
-          mqtt.disconnect();
-          clear();
-        } else if (s === 'active') connect();
+        if (s === 'background' && !keep.current) forget();
+        if (s === 'active') {
+          if (!connected) connect();
+          purgeAll();
+          publish();
+        }
       }),
     ];
-
-    // Draw at a steady pace, however fast the frames arrive.
     const timer = setInterval(() => {
-      for (const [mac, s] of latest.current) {
-        if (Date.now() - s.receivedAt > MAX_AGE) {
-          latest.current.delete(mac);
-          changed = true;
-        }
-      }
-      if (!changed) return;
-      changed = false;
-      setBadFrames(bad);
-      setSensors([...latest.current.values()].sort((a, b) => a.mac.localeCompare(b.mac)));
-    }, REFRESH);
+      purgeAll();
+      publish({ badFrames });
+    }, 1000);
 
-    allowLocalNetwork().catch(() => {}).then(() => open && connect());
+    allowLocalNetwork().catch(() => {}).then(() => mounted && connect());
 
     return () => {
-      open = false;
+      mounted = false;
       subs.forEach((s) => s.remove());
       clearInterval(timer);
-      mqtt.disconnect();
-      clear();
-      setBadFrames(0);
-      setStatus({ state: 'connecting' });
+      forget();
     };
   }, [host, port, topic, username, password]);
-
-  return { status, sensors, badFrames };
 }

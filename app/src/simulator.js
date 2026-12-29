@@ -46,7 +46,7 @@ function seed(m) {
 
 const mapMetrics = (fn) => Object.fromEntries(Object.keys(metrics).map((k) => [k, fn(k)]));
 
-export function useSimulator({ live, interval, background }) {
+export function useSimulator({ live, interval, background, reading }) {
   const [state, setState] = useState(() => ({ tick: 0, series: mapMetrics((k) => seed(metrics[k])) }));
 
   const step = useCallback((spikeKey) => {
@@ -67,13 +67,15 @@ export function useSimulator({ live, interval, background }) {
     return () => clearInterval(id);
   }, [live, interval, step]);
 
-  // Timers stop in the background, so there a native service does the sampling.
-  const sampling = !!cpu && live && background;
+  // Timers stop in the background, so there a native service does the sampling. It also keeps
+  // the app alive for reading sensors, even if this chart is paused.
+  const service = !!cpu && background && (live || reading);
+  const sampling = service && live;
   useEffect(() => {
-    if (!sampling) return;
+    if (!service) return;
     cpu.start(interval);
     return () => cpu.stop();
-  }, [sampling, interval]);
+  }, [service, interval]);
 
   // Back on screen: show what the service recorded meanwhile.
   useEffect(() => {

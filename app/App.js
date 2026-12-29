@@ -12,6 +12,7 @@ import SettingsSheet from './src/SettingsSheet';
 import { metrics, speeds, useSimulatedPosition, useSimulator } from './src/simulator';
 import { accents, colors } from './src/theme';
 import { Icon, LiveDot, Press, Rise } from './src/ui';
+import { useSensorFeed } from './src/useSensors';
 import { useSettings } from './src/useSettings';
 
 const web = Platform.OS === 'web';
@@ -85,7 +86,20 @@ function Dashboard({ settings, storage, update, reset }) {
   const metric = metrics[settings.metric];
   const phone = settings.view === 'phone';
 
-  const { series, tick, spike } = useSimulator({ live: settings.live, interval, background: settings.background });
+  const { series, tick, spike } = useSimulator({
+    live: settings.live,
+    interval,
+    background: settings.background,
+    reading: !!settings.brokerHost,
+  });
+  useSensorFeed({
+    host: settings.brokerHost,
+    port: settings.brokerPort,
+    topic: settings.brokerTopic,
+    username: settings.brokerUsername,
+    password: settings.brokerPassword,
+    background: settings.background,
+  });
   const simulatedPosition = useSimulatedPosition();
 
   // The background monitor also runs without this permission, but its notification stays hidden.

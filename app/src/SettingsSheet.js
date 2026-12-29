@@ -97,7 +97,7 @@ export default function SettingsSheet({ open, onClose, settings, update, reset, 
             <Row title="Simulated location" note="Turn off to use the real GPS">
               {toggle('simulateLocation', 'Simulated location')}
             </Row>
-            <Row title="Run in background" note="Keeps reading the CPU, with a notification (Android only)">
+            <Row title="Run in background" note="Keeps reading the sensors and the CPU, with a notification (Android only)">
               {toggle('background', 'Run in background')}
             </Row>
             <Row title="Animations">{toggle('motion', 'Animations')}</Row>

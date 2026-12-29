@@ -12,6 +12,7 @@ export const defaults = {
   simulateLocation: true,
   background: true,
   view: 'sensors',
+  range: '10m',
   brokerHost: '',
   brokerPort: 1883,
   brokerTopic: 'iss/#',

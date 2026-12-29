@@ -36,7 +36,7 @@ class MqttModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("MqttReader")
-    Events("onStatus", "onMessage")
+    Events("onStatus", "onMessage", "onTick")
 
     // Connects and keeps retrying until disconnect() or another connect().
     Function("connect") { broker: Broker ->
@@ -45,6 +45,7 @@ class MqttModule : Module() {
         close()
         status(id, "connecting", null)
         open(id, broker)
+        tick(id)
       }
       Unit
     }
@@ -59,6 +60,13 @@ class MqttModule : Module() {
       session++
       handler.post { close(); thread.quitSafely() }
     }
+  }
+
+  // JavaScript timers stop in the background; this lets it remove old data there too.
+  private fun tick(id: Int) {
+    if (id != session) return
+    sendEvent("onTick")
+    handler.postDelayed({ tick(id) }, TICK_MS)
   }
 
   private fun open(id: Int, broker: Broker) {
@@ -128,5 +136,6 @@ class MqttModule : Module() {
 
   private companion object {
     const val RETRY_MS = 3000L
+    const val TICK_MS = 60_000L
   }
 }

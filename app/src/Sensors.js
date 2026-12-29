@@ -1,9 +1,17 @@
-import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CHANNELS, niceMax } from './history';
 import { colors } from './theme';
+import Trend from './Trend';
 import { LiveDot, Press } from './ui';
 import { supported, useSensors } from './useSensors';
-import Waveform, { niceSpan, stats } from './Waveform';
+
+const minutes = 60 * 1000;
+const ranges = {
+  '10m': { label: '10 min', half: '5 min', ms: 10 * minutes },
+  '1h': { label: '1 h', half: '30 min', ms: 60 * minutes },
+  '4h': { label: '4 h', half: '2 h', ms: 240 * minutes },
+};
 
 function duration(ms) {
   const m = Math.floor(ms / 60000);
@@ -80,22 +88,50 @@ function Info({ label, value }) {
   );
 }
 
-function Sensor({ frame, color }) {
-  const axisStats = useMemo(() => frame.axes.map(stats), [frame]);
-  const span = niceSpan(Math.max(0, ...axisStats.map((s) => s.peak)));
+function Sensor({ frame, history, now, rangeKey, onRange, color }) {
+  const range = ranges[rangeKey];
+  const highest = (channels) => {
+    let max = 0;
+    history.t.forEach((t, i) => {
+      if (t >= now - range.ms) for (const c of channels) max = Math.max(max, history[c][i] ?? 0);
+    });
+    return niceMax(max);
+  };
+  // X, Y and Z share one scale, so their heights can be compared.
+  const accelerationMax = highest(['X', 'Y', 'Z']);
+  const adinMax = highest(['ADIN']);
+  const shown = CHANNELS.filter((c) => history[c].some((v) => v != null));
   return (
     <View style={styles.sensor}>
       <View>
         <Text style={styles.label}>{frame.label || 'Unnamed sensor'}</Text>
         <Text style={styles.muted}>{frame.mac}</Text>
       </View>
-      {frame.axes.map((axis, i) => (
-        <Waveform key={axis.name} axis={axis} stat={axisStats[i]} span={span} color={color} />
+      <View style={styles.segments} role="radiogroup" aria-label="Time range">
+        {Object.entries(ranges).map(([key, { label }]) => (
+          <Pressable
+            key={key}
+            role="radio"
+            aria-checked={key === rangeKey}
+            style={[styles.segment, key === rangeKey && { backgroundColor: color }]}
+            onPress={() => onRange(key)}
+          >
+            <Text style={[styles.smallText, key === rangeKey && { color: colors.bg }]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {shown.map((c) => (
+        <Trend
+          key={c}
+          name={c}
+          unit={c === 'ADIN' ? 'V' : 'g'}
+          max={c === 'ADIN' ? adinMax : accelerationMax}
+          latest={frame.peaks[c] ?? 0}
+          {...{ history, range, now, color }}
+        />
       ))}
       <Text style={styles.muted}>
-        {frame.axes.length
-          ? `Each strip: ${(frame.duration * 1000).toFixed(0)} ms wide, ±${span} g around the average`
-          : 'This sensor sends no X, Y or Z data'}
+        {shown.length ? 'Peak: the larger of |min| and |max| in each frame.' : 'This sensor sends no X, Y, Z or ADIN data.'}
       </Text>
       <View style={styles.grid}>
         <Info label="Temperature" value={`${frame.temperature.toFixed(1)} °C`} />
@@ -113,14 +149,14 @@ function Sensor({ frame, color }) {
 
 export default function Sensors({ settings, update, color, motion }) {
   const { brokerHost: host, brokerPort: port, brokerTopic: topic } = settings;
-  const { status, sensors, badFrames } = useSensors({ host, port, topic, username: settings.brokerUsername, password: settings.brokerPassword });
+  const { status, sensors, badFrames, now } = useSensors();
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState(null);
 
   if (!supported) return <Text style={styles.muted}>Sensor data is only available in the Android app: a browser cannot open MQTT connections.</Text>;
   if (!host || editing) return <BrokerForm {...{ settings, update, color, motion }} onDone={() => setEditing(false)} />;
 
-  const frame = sensors.find((s) => s.mac === picked) ?? sensors[0];
+  const sensor = sensors.find((s) => s.frame.mac === picked) ?? sensors[0];
   const connected = status.state === 'connected';
   const message = {
     connecting: 'Connecting…',
@@ -145,19 +181,19 @@ export default function Sensors({ settings, update, color, motion }) {
         <View style={styles.chips}>
           {sensors.map((s) => (
             <Press
-              key={s.mac}
+              key={s.frame.mac}
               motion={motion}
-              aria-selected={s === frame}
-              style={[styles.small, { borderColor: s === frame ? color : 'transparent' }]}
-              onPress={() => setPicked(s.mac)}
+              aria-selected={s === sensor}
+              style={[styles.small, { borderColor: s === sensor ? color : 'transparent' }]}
+              onPress={() => setPicked(s.frame.mac)}
             >
-              <Text style={styles.smallText}>{s.label || s.mac} <Text style={styles.muted}>{s.mac.slice(-5)}</Text></Text>
+              <Text style={styles.smallText}>{s.frame.label || s.frame.mac} <Text style={styles.muted}>{s.frame.mac.slice(-5)}</Text></Text>
             </Press>
           ))}
         </View>
       )}
 
-      {frame ? <Sensor frame={frame} color={color} /> : connected && <Text style={styles.muted}>Waiting for sensor data…</Text>}
+      {sensor ? <Sensor {...sensor} now={now} rangeKey={settings.range} onRange={(key) => update('range', key)} color={color} /> : connected && <Text style={styles.muted}>Waiting for sensor data…</Text>}
       {badFrames > 0 && <Text style={styles.error}>{badFrames} message(s) could not be read as sensor frames</Text>}
     </View>
   );
@@ -177,7 +213,9 @@ const styles = StyleSheet.create({
   small: { minHeight: 44, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.raised, justifyContent: 'center' },
   smallText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sensor: { gap: 18 },
+  sensor: { gap: 22 },
+  segments: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 14, padding: 3 },
+  segment: { flex: 1, minHeight: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   label: { color: colors.text, fontSize: 20, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
   info: { width: '50%' },

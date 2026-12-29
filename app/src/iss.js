@@ -4,6 +4,8 @@
 const HEADER = 186;
 const TRAILER = 135;
 const AXES = ['X', 'Y', 'Z'];
+const DEVICE_ADIN = 4; // data_id
+const SIM_ADIN = 2; // data_type
 
 const text = (bytes) => {
   const end = bytes.indexOf(0);
@@ -26,18 +28,18 @@ export function decodeFrame(bytes) {
     samples,
     timestamp: u64(78), // ms since 1970
     uptime: u64(86), // ms
-    duration: periodUs / 1e6, // s
     sampleRate: periodUs ? (samples * 1e6) / periodUs : 0, // Hz
     counter: u32(98),
     lost: u32(106),
     temperature: v.getFloat32(110, true), // °C
     magneticField: v.getFloat32(114, true), // µT
-    axes: [],
+    peaks: {}, // per channel, the larger of |min| and |max|: X, Y, Z in g, ADIN in V
   };
 
   // Acceleration is type 0 in real firmware and type 1 in the simulator, where type 0 does
   // not exist. In real firmware type 1 means features, so the first chunk decides.
-  const rawType = bytes[HEADER] === 0 ? 0 : 1;
+  const device = bytes[HEADER] === 0;
+  const rawType = device ? 0 : 1;
   const end = bytes.length - TRAILER;
   let o = HEADER;
   while (o < end) {
@@ -46,11 +48,15 @@ export function decodeFrame(bytes) {
     const length = u16(o + 2);
     o += 4;
     if (o + length > end) throw new Error('Truncated frame');
+    const peak = (scale) => {
+      let max = 0;
+      for (let i = 0; i + 1 < length; i += 2) max = Math.max(max, Math.abs(v.getInt16(o + i, true)));
+      return max * scale;
+    };
     if (type === rawType && id < AXES.length) {
-      const scale = u16(118 + id * 2) * 1e-6; // g per count
-      const g = new Float32Array(length >> 1);
-      for (let i = 0; i < g.length; i++) g[i] = v.getInt16(o + i * 2, true) * scale;
-      frame.axes.push({ name: AXES[id], g });
+      frame.peaks[AXES[id]] = peak(u16(118 + id * 2) * 1e-6);
+    } else if (device ? type === 0 && id === DEVICE_ADIN : type === SIM_ADIN) {
+      frame.peaks.ADIN = peak(v.getFloat32(124, true));
     }
     o += length;
   }

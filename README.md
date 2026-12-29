@@ -2,7 +2,7 @@
 
 A small proof-of-concept Android app built with [Expo](https://expo.dev) and React Native. It also runs in a browser.
 
-- **Sensors:** reads ISS sensor frames from an MQTT broker and shows X, Y and Z acceleration with the basic sensor information. Read-only: it never publishes.
+- **Sensors:** reads ISS sensor frames from an MQTT broker and shows the peaks of X, Y, Z and ADIN over the last 10 minutes, 1 hour or 4 hours, with the basic sensor information. Read-only: it never publishes.
 - **Phone:** a live dashboard with a chart of temperature, network and CPU. Temperature and network are simulated. The CPU value is real: the average core clock as a percentage of its maximum, because Android does not let apps read the total CPU load. In a browser it is simulated.
 - Keeps reading the CPU in the background, with an ongoing notification (can be turned off in the settings).
 - Device actions: vibrate, send a notification, get the location (simulated by default; switch to real GPS in the settings).
@@ -53,7 +53,7 @@ adb install -r android-poc.apk
 
 Open the Sensors tab and enter the address, port and topic of the broker (default `1883` and `iss/#`). Username and password are optional; the password is kept in Android's encrypted storage. The connection has no TLS, so use it on a trusted network only. The payload is the binary frame of `iss-sim`; both the simulator and the real firmware layouts are read.
 
-Sensor data is never written to storage. Only the latest frame of each sensor is held in memory. It is dropped after 4 hours, and as soon as the app leaves the screen.
+Sensor data is never written to storage. The app keeps only the header of the latest frame and the peaks (the larger of |min| and |max| of each frame) in memory, and removes them after 4 hours. With "Run in background" on, it keeps reading while off screen; with it off, leaving the app disconnects and clears everything. Closing the app always clears everything.
 
 ## Project structure
 
